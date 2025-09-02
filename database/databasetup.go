@@ -34,10 +34,12 @@ func DBSet() *mongo.Client {
 	return client
 }
 
-func UserData(client *mongo.Client, collectionName string) *mongo.Collection {
+var Client *mongo.Client = DBSet()
 
+func UserData(client *mongo.Client, collectionName string) *mongo.Collection {
+	return client.Database("Ecommerce").Collection(collectionName)
 }
 
 func ProductData(client *mongo.Client, collectionName string) *mongo.Collection {
-
+	return client.Database("Ecommerce").Collection(collectionName)
 }
