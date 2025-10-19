@@ -65,3 +65,134 @@ func (ms *MySqlStorer) DeleteProduct(ctx context.Context, id int64) error {
 	}
 	return nil
 }
+
+func (ms *MySqlStorer) CreateOrder(ctx context.Context, o *Order) (*Order, error) {
+	/*
+		Start a transaction
+			- Insert into orders
+			- Insert into order_items
+		Commit transaction
+		Rollback transaction if error
+	*/
+	err := ms.execTx(ctx, func(tx *sqlx.Tx) error {
+		order, err := createOrder(ctx, tx, o)
+		if err != nil {
+			return fmt.Errorf("error creating order: %v", err)
+		}
+
+		for _, order_item := range order.Items {
+			order_item.OrderID = order.ID
+			err = createOrderItem(ctx, tx, order_item)
+			if err != nil {
+				return fmt.Errorf("error creating order item: %v", err)
+			}
+		}
+		return nil
+	})
+
+	if err != nil {
+		return nil, fmt.Errorf("error creating order: %v", err)
+	}
+	return o, nil
+}
+
+func createOrder(ctx context.Context, tx *sqlx.Tx, o *Order) (*Order, error) {
+	res, err := tx.NamedExecContext(ctx, "INSERT INTO orders (payment_method, tax_price, shipping_price, total_price) VALUES (:payment_method, :tax_price, :shipping_price, :total_price)", o)
+	if err != nil {
+		return nil, fmt.Errorf("error inserting order: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("error getting last inserted id: %v", err)
+	}
+	o.ID = id
+	return o, nil
+}
+
+func createOrderItem(ctx context.Context, tx *sqlx.Tx, o OrderItem) error {
+	res, err := tx.NamedExecContext(ctx, "INSERT INTO order_items (name, quantity, image, price, product_id, order_id) VALUES (:name, :quantity, :image, :price, :product_id, :order_id)", o)
+	if err != nil {
+		return fmt.Errorf("error inserting order item: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return fmt.Errorf("error getting last inserted id: %v", err)
+	}
+	o.ID = id
+	return nil
+}
+
+func (ms *MySqlStorer) GetOrder(ctx context.Context, id int64) (*Order, error) {
+	var o Order
+	err := ms.db.GetContext(ctx, &o, "SELECT * FROM orders WHERE id=?", id)
+	if err != nil {
+		return nil, fmt.Errorf("error getting order: %v", err)
+	}
+
+	var items []OrderItem
+	err = ms.db.SelectContext(ctx, &items, "SELECT * FROM order_items WHERE order_id=?", id)
+	if err != nil {
+		return nil, fmt.Errorf("error getting order: %v", err)
+	}
+	o.Items = items
+	return &o, nil
+}
+
+func (ms *MySqlStorer) ListOrders(ctx context.Context) ([]Order, error) {
+	var orders []Order
+	err := ms.db.SelectContext(ctx, &orders, "SELECT * FROM orders")
+	if err != nil {
+		return nil, fmt.Errorf("error listing orders: %v", err)
+	}
+
+	for i := range orders {
+		var items []OrderItem
+		err = ms.db.SelectContext(ctx, &items, "SELECT * FROM order_items WHERE order_id=?", orders[i].ID)
+		if err != nil {
+			return nil, fmt.Errorf("error getting order: %v", err)
+		}
+		orders[i].Items = items
+	}
+
+	return orders, nil
+}
+
+func (ms *MySqlStorer) DeleteOrder(ctx context.Context, id int64) error {
+	err := ms.execTx(ctx, func(tx *sqlx.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM order_items WHERE order_id=?", id)
+		if err != nil {
+			return fmt.Errorf("error deleting order items: %v", err)
+		}
+
+		_, err = tx.ExecContext(ctx, "DELETE FROM orders WHERE id=?", id)
+		if err != nil {
+			return fmt.Errorf("error deleting order: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("error deleting order: %v", err)
+	}
+	return nil
+}
+
+func (ms *MySqlStorer) execTx(ctx context.Context, fn func(*sqlx.Tx) error) error {
+	tx, err := ms.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("error starting transaction: %v", err)
+	}
+
+	err = fn(tx)
+	if err != nil {
+		if rbErr := tx.Rollback(); rbErr != nil {
+			return fmt.Errorf("error rolling back transaction: %v", rbErr)
+		}
+		return fmt.Errorf("error in transaction: %v", err)
+	}
+
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("error committing transaction: %v", err)
+	}
+
+	return nil
+}
