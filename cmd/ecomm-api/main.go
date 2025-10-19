@@ -4,6 +4,9 @@ import (
 	"log"
 
 	"github.com/ArturHoral/ecommerce-cart/db"
+	"github.com/ArturHoral/ecommerce-cart/ecomm-api/handler"
+	"github.com/ArturHoral/ecommerce-cart/ecomm-api/server"
+	"github.com/ArturHoral/ecommerce-cart/ecomm-api/storer"
 )
 
 func main() {
@@ -14,6 +17,9 @@ func main() {
 	defer db.Close()
 	log.Println("Connected to database")
 
-	// st := store.NewMySQLStorer(db.Get())
-
+	st := storer.NewMySqlStorer(db.Get())
+	srv := server.NewServer(st)
+	hdl := handler.NewHandler(srv)
+	handler.RegisterRoutes(hdl)
+	handler.Start(":8080")
 }
