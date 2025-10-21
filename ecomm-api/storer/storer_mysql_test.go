@@ -243,7 +243,7 @@ func TestUpdateProduct(t *testing.T) {
 				require.Equal(t, int64(1), createdProduct.ID)
 
 				mock.ExpectExec(
-					"UPDATE products SET name=?, image=?, category=?, description=?, rating=?, num_reviews=?, price=?, count_in_stock=? WHERE id=?").
+					"UPDATE products SET name=?, image=?, category=?, description=?, rating=?, num_reviews=?, price=?, count_in_stock=? updated_at=? WHERE id=?").
 					WillReturnResult(sqlmock.NewResult(1, 1))
 
 				updatedProduct, err := st.UpdateProduct(context.Background(), newP)
@@ -259,7 +259,7 @@ func TestUpdateProduct(t *testing.T) {
 			name: "failed updating product",
 			test: func(t *testing.T, st *MySqlStorer, mock sqlmock.Sqlmock) {
 				mock.ExpectExec(
-					"UPDATE products SET name=?, image=?, category=?, description=?, rating=?, num_reviews=?, price=?, count_in_stock=? WHERE id=?").
+					"UPDATE products SET name=?, image=?, category=?, description=?, rating=?, num_reviews=?, price=?, count_in_stock=? updated_at=? WHERE id=?").
 					WillReturnError(fmt.Errorf("error updating product"))
 				_, err := st.UpdateProduct(context.Background(), p)
 				require.Error(t, err)

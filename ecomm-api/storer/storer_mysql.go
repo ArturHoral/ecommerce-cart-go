@@ -41,8 +41,8 @@ func (ms *MySqlStorer) GetProduct(ctx context.Context, id int64) (*Product, erro
 	return &p, nil
 }
 
-func (ms *MySqlStorer) ListProducts(ctx context.Context) ([]*Product, error) {
-	var products []*Product
+func (ms *MySqlStorer) ListProducts(ctx context.Context) ([]Product, error) {
+	var products []Product
 	err := ms.db.SelectContext(ctx, &products, "SELECT * FROM products")
 	if err != nil {
 		return nil, fmt.Errorf("error getting products: %v", err)
@@ -51,7 +51,7 @@ func (ms *MySqlStorer) ListProducts(ctx context.Context) ([]*Product, error) {
 }
 
 func (ms *MySqlStorer) UpdateProduct(ctx context.Context, p *Product) (*Product, error) {
-	_, err := ms.db.NamedExecContext(ctx, "UPDATE products SET name=:name, image=:image, category=:category, description=:description, rating=:rating, num_reviews=:num_reviews, price=:price, count_in_stock=:count_in_stock WHERE id=:id", p)
+	_, err := ms.db.NamedExecContext(ctx, "UPDATE products SET name=:name, image=:image, category=:category, description=:description, rating=:rating, num_reviews=:num_reviews, price=:price, count_in_stock=:count_in_stock, updated_at=:updated_at WHERE id=:id", p)
 	if err != nil {
 		return nil, fmt.Errorf("error updating product: %v", err)
 	}
@@ -172,6 +172,53 @@ func (ms *MySqlStorer) DeleteOrder(ctx context.Context, id int64) error {
 	})
 	if err != nil {
 		return fmt.Errorf("error deleting order: %v", err)
+	}
+	return nil
+}
+
+func (ms *MySqlStorer) CreateUser(ctx context.Context, u *User) (*User, error) {
+	res, err := ms.db.NamedExecContext(ctx, "INSERT INTO users (name, email, password, is_admin) VALUES (:name, :email, :password, :is_admin)", u)
+	if err != nil {
+		return nil, fmt.Errorf("error inserting user: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("error getting last inserted id: %v", err)
+	}
+	u.ID = id
+	return u, nil
+}
+
+func (ms *MySqlStorer) GetUser(ctx context.Context, email string) (*User, error) {
+	var u User
+	err := ms.db.GetContext(ctx, &u, "SELECT * FROM users WHERE email=?", email)
+	if err != nil {
+		return nil, fmt.Errorf("error getting user: %v", err)
+	}
+	return &u, nil
+}
+
+func (ms *MySqlStorer) ListUsers(ctx context.Context) ([]User, error) {
+	var users []User
+	err := ms.db.SelectContext(ctx, &users, "SELECT * FROM users")
+	if err != nil {
+		return nil, fmt.Errorf("error listing users: %v", err)
+	}
+	return users, nil
+}
+
+func (ms *MySqlStorer) UpdateUser(ctx context.Context, u *User) (*User, error) {
+	_, err := ms.db.NamedExecContext(ctx, "UPDATE users SET name:name, email:email, password:password, is_admin:is_admin WHERE email=?", u.Email)
+	if err != nil {
+		return nil, fmt.Errorf("error updating user: %v", err)
+	}
+	return u, nil
+}
+
+func (ms *MySqlStorer) DeleteUser(ctx context.Context, id int64) error {
+	_, err := ms.db.ExecContext(ctx, "DELETE FROM users WHERE id=?", id)
+	if err != nil {
+		return fmt.Errorf("error deleting user: %v", err)
 	}
 	return nil
 }
