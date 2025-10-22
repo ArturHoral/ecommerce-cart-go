@@ -9,18 +9,22 @@ import (
 
 	"github.com/ArturHoral/ecommerce-cart/ecomm-api/server"
 	"github.com/ArturHoral/ecommerce-cart/ecomm-api/storer"
+	"github.com/ArturHoral/ecommerce-cart/token"
+	"github.com/ArturHoral/ecommerce-cart/util"
 	"github.com/go-chi/chi"
 )
 
 type handler struct {
-	ctx    context.Context
-	server *server.Server
+	ctx        context.Context
+	server     *server.Server
+	tokenMaker *token.JWTMaker
 }
 
-func NewHandler(server *server.Server) *handler {
+func NewHandler(server *server.Server, secretKey string) *handler {
 	return &handler{
-		ctx:    context.Background(),
-		server: server,
+		ctx:        context.Background(),
+		server:     server,
+		tokenMaker: token.NewJWTMaker(secretKey),
 	}
 }
 
@@ -315,6 +319,13 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hashed, err := util.HashPassword(u.Password)
+	if err != nil {
+		http.Error(w, "error hashing password", http.StatusInternalServerError)
+		return
+	}
+	u.Password = hashed
+
 	created, err := h.server.CreateUser(h.ctx, toStorerUser(u))
 	if err != nil {
 		http.Error(w, "error creating user", http.StatusInternalServerError)
@@ -325,6 +336,81 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(res)
+}
+
+func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
+	users, err := h.server.ListUsers(h.ctx)
+	if err != nil {
+		http.Error(w, "error listing users", http.StatusInternalServerError)
+		return
+	}
+	var res ListUsersResp
+	for _, user := range users {
+		res.Users = append(res.Users, toUserRes(&user))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
+}
+
+func (h *handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
+	var u UserReq
+	if err := json.NewDecoder(r.Body).Decode(&u); err != nil {
+		http.Error(w, "error decoding request body", http.StatusBadRequest)
+		return
+	}
+	user, err := h.server.GetUser(h.ctx, u.Email)
+	if err != nil {
+		http.Error(w, "error getting user", http.StatusInternalServerError)
+		return
+	}
+
+	patchUser(user, u)
+
+	updated, err := h.server.UpdateUser(h.ctx, user)
+	if err != nil {
+		http.Error(w, "error updating user", http.StatusInternalServerError)
+		return
+	}
+	res := toUserRes(updated)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
+}
+
+func patchUser(user *storer.User, u UserReq) {
+	if u.Name != "" {
+		user.Name = u.Name
+	}
+	if u.Email != "" {
+		user.Email = u.Email
+	}
+	if u.Password != "" {
+		hashed, err := util.HashPassword(u.Password)
+		if err != nil {
+			panic(err)
+		}
+		user.Password = hashed
+	}
+
+	if u.IsAdmin {
+		user.IsAdmin = u.IsAdmin
+	}
+	user.UpdatedAt = toTimePtr(time.Now())
+}
+
+func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	i, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		http.Error(w, "error parsing user id", http.StatusBadRequest)
+		return
+	}
+	if err := h.server.DeleteUser(h.ctx, i); err != nil {
+		http.Error(w, "error deleting user", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func toStorerUser(u UserReq) *storer.User {
@@ -342,4 +428,39 @@ func toUserRes(u *storer.User) UserResp {
 		Email:   u.Email,
 		IsAdmin: u.IsAdmin,
 	}
+}
+
+func (h *handler) LoginUser(w http.ResponseWriter, r *http.Request) {
+	var u LoginUserReq
+	if err := json.NewDecoder(r.Body).Decode(&u); err != nil {
+		http.Error(w, "error decoding request body", http.StatusBadRequest)
+		return
+	}
+	user, err := h.server.GetUser(h.ctx, u.Email)
+	if err != nil {
+		http.Error(w, "error getting user", http.StatusInternalServerError)
+		return
+	}
+	err = util.CheckPassword(user.Password, u.Password)
+	if err != nil {
+		http.Error(w, "wrong password", http.StatusUnauthorized)
+		return
+	}
+
+	// Create a json web token (JWT) and return it as response
+	accessToken, _, err := h.tokenMaker.CreateToken(user.ID, user.Email, user.IsAdmin, 15*time.Minute)
+	if err != nil {
+		http.Error(w, "error creating access token", http.StatusInternalServerError)
+		return
+	}
+
+	res := LoginUserResp{
+		AcessToken: accessToken,
+		User:       toUserRes(user),
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(res)
+	
 }

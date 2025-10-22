@@ -70,3 +70,13 @@ type UserResp struct {
 type ListUsersResp struct {
 	Users []UserResp `json:"users"`
 }
+
+type LoginUserReq struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type LoginUserResp struct {
+	AcessToken string   `json:"access_token"`
+	User       UserResp `json:"user"`
+}

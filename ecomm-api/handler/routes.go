@@ -31,6 +31,20 @@ func RegisterRoutes(handler *handler) *chi.Mux {
 		})
 	})
 
+	r.Route("/users", func(r chi.Router) {
+		r.Post("/", handler.createUser)
+		r.Get("/", handler.listUsers)
+		r.Patch("/", handler.UpdateUser)
+
+		r.Route("/{id}", func(r chi.Router) {
+			r.Delete("/", handler.deleteUser)
+		})
+
+		r.Route("/login", func(r chi.Router) {
+			r.Post("/", handler.LoginUser)
+		})
+	})
+
 	return r
 }
 
