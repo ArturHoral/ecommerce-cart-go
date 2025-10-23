@@ -23,7 +23,6 @@ func (ms *MySqlStorer) CreateProduct(ctx context.Context, p *Product) (*Product,
 	if err != nil {
 		return nil, fmt.Errorf("error inserting product: %v", err)
 	}
-
 	id, err := res.LastInsertId()
 	if err != nil {
 		return nil, fmt.Errorf("error getting last inserted id: %v", err)
@@ -79,7 +78,6 @@ func (ms *MySqlStorer) CreateOrder(ctx context.Context, o *Order) (*Order, error
 		if err != nil {
 			return fmt.Errorf("error creating order: %v", err)
 		}
-
 		for _, order_item := range order.Items {
 			order_item.OrderID = order.ID
 			err = createOrderItem(ctx, tx, order_item)
@@ -89,7 +87,6 @@ func (ms *MySqlStorer) CreateOrder(ctx context.Context, o *Order) (*Order, error
 		}
 		return nil
 	})
-
 	if err != nil {
 		return nil, fmt.Errorf("error creating order: %v", err)
 	}
@@ -153,7 +150,6 @@ func (ms *MySqlStorer) ListOrders(ctx context.Context) ([]Order, error) {
 		}
 		orders[i].Items = items
 	}
-
 	return orders, nil
 }
 
@@ -163,7 +159,6 @@ func (ms *MySqlStorer) DeleteOrder(ctx context.Context, id int64) error {
 		if err != nil {
 			return fmt.Errorf("error deleting order items: %v", err)
 		}
-
 		_, err = tx.ExecContext(ctx, "DELETE FROM orders WHERE id=?", id)
 		if err != nil {
 			return fmt.Errorf("error deleting order: %v", err)
@@ -208,7 +203,7 @@ func (ms *MySqlStorer) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 func (ms *MySqlStorer) UpdateUser(ctx context.Context, u *User) (*User, error) {
-	_, err := ms.db.NamedExecContext(ctx, "UPDATE users SET name:name, email:email, password:password, is_admin:is_admin WHERE email=?", u.Email)
+	_, err := ms.db.NamedExecContext(ctx, "UPDATE users SET name=:name, email=:email, password=:password, is_admin=:is_admin, updated_at=:updated_at WHERE id=:id", u)
 	if err != nil {
 		return nil, fmt.Errorf("error updating user: %v", err)
 	}
@@ -240,6 +235,38 @@ func (ms *MySqlStorer) execTx(ctx context.Context, fn func(*sqlx.Tx) error) erro
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("error committing transaction: %v", err)
 	}
+	return nil
+}
 
+func (ms *MySqlStorer) CreateSession(ctx context.Context, s *Session) (*Session, error) {
+	_, err := ms.db.NamedExecContext(ctx, "INSERT INTO sessions (id, user_email, refresh_token, is_revoked, expires_at) VALUES (:id, :user_email, :refresh_token, :is_revoked, :expires_at)", s)
+	if err != nil {
+		return nil, fmt.Errorf("error inserting session: %v", err)
+	}
+	return s, nil
+}
+
+func (ms *MySqlStorer) GetSession(ctx context.Context, id string) (*Session, error) {
+	var s Session
+	err := ms.db.GetContext(ctx, &s, "SELECT * FROM sessions WHERE id=?", id)
+	if err != nil {
+		return nil, fmt.Errorf("error getting session: %v", err)
+	}
+	return &s, nil
+}
+
+func (ms *MySqlStorer) RevokeSession(ctx context.Context, id string) error {
+	_, err := ms.db.NamedExecContext(ctx, "UPDATE sessions SET is_revoked=1 WHERE id=:id", map[string]interface{}{"id": id})
+	if err != nil {
+		return fmt.Errorf("error revoking session: %v", err)
+	}
+	return nil
+}
+
+func (ms *MySqlStorer) DeleteSession(ctx context.Context, id string) error {
+	_, err := ms.db.ExecContext(ctx, "DELETE FROM sessions WHERE id=?", id)
+	if err != nil {
+		return fmt.Errorf("error deleting session: %v", err)
+	}
 	return nil
 }

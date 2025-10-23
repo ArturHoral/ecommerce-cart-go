@@ -27,7 +27,7 @@ func main() {
 
 	st := storer.NewMySqlStorer(db.Get())
 	srv := server.NewServer(st)
-	hdl := handler.NewHandler(srv, secretKey)
+	hdl := handler.NewHandler(srv, *secretKey)
 	handler.RegisterRoutes(hdl)
 	handler.Start(":8080")
 }

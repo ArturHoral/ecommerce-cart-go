@@ -69,3 +69,19 @@ func (server *Server) UpdateUser(ctx context.Context, user *storer.User) (*store
 func (server *Server) DeleteUser(ctx context.Context, id int64) error {
 	return server.storer.DeleteUser(ctx, id)
 }
+
+func (server *Server) CreateSession(ctx context.Context, session *storer.Session) (*storer.Session, error) {
+	return server.storer.CreateSession(ctx, session)
+}
+
+func (server *Server) GetSession(ctx context.Context, id string) (*storer.Session, error) {
+	return server.storer.GetSession(ctx, id)
+}
+
+func (server *Server) RevokeSession(ctx context.Context, id string) error {
+	return server.storer.RevokeSession(ctx, id)
+}
+
+func (server *Server) DeleteSession(ctx context.Context, id string) error {
+	return server.storer.DeleteSession(ctx, id)
+}
